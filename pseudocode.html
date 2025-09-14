@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Pseudocode Generator</title>
+    <style>
+        /* --- General Styles & Layout --- */
+        :root {
+            --primary-bg: #f4f7f9;
+            --secondary-bg: #ffffff;
+            --accent-color: #4a90e2;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --text-color: #333;
+            --border-color: #e0e0e0;
+            --highlight-color: #ffec8b; /* Yellow for simulation */
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background-color: var(--primary-bg);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .main-container {
+            display: flex;
+            flex-grow: 1;
+            overflow: hidden;
+        }
+
+        /* --- Sidebar --- */
+        #sidebar {
+            width: 250px;
+            background-color: var(--secondary-bg);
+            padding: 20px;
+            border-right: 1px solid var(--border-color);
+            box-shadow: 2px 0 5px var(--shadow-color);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        #sidebar h2 {
+            margin-top: 0;
+            font-size: 1.2em;
+            text-align: center;
+        }
+
+        /* --- Code Blocks (Draggable & in Workspace) --- */
+        .block {
+            padding: 12px 15px;
+            background-color: var(--secondary-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 2px 4px var(--shadow-color);
+            cursor: grab;
+            user-select: none;
+            transition: all 0.2s ease-in-out;
+            font-size: 0.9em;
+        }
+
+        .block:active {
+            cursor: grabbing;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            transform: scale(1.02);
+        }
+        
+        .block.dragging {
+            opacity: 0.5;
+        }
+
+        .block-label {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 8px;
+            color: var(--accent-color);
+        }
+
+        .block-content {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .block input[type="text"] {
+            width: calc(100% - 16px);
+            padding: 6px 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+        
+        .workspace-block {
+            position: relative;
+            padding-right: 35px; /* space for delete button */
+        }
+
+        .delete-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: none;
+            border: none;
+            font-size: 1.2em;
+            cursor: pointer;
+            color: #aaa;
+            transition: color 0.2s;
+        }
+
+        .delete-btn:hover {
+            color: #f44336;
+        }
+
+        /* --- Workspace --- */
+        #workspace-container {
+            flex-grow: 1;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        #workspace {
+            min-height: 100%;
+            background-color: var(--secondary-bg);
+            border: 2px dashed var(--border-color);
+            border-radius: 10px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: border-color 0.3s;
+        }
+
+        #workspace.drag-over {
+            border-color: var(--accent-color);
+        }
+        
+        #workspace-placeholder {
+            text-align: center;
+            color: #999;
+            font-size: 1.1em;
+            padding: 40px 0;
+        }
+
+        .drop-indicator {
+            height: 4px;
+            background-color: var(--accent-color);
+            border-radius: 2px;
+            margin: 5px 0;
+        }
+        
+        /* --- Simulation Highlight --- */
+        .highlight {
+            border-color: var(--highlight-color);
+            box-shadow: 0 0 10px var(--highlight-color);
+            background-color: #fff9e3;
+        }
+
+        /* --- Output Panel --- */
+        #output-container {
+            /* CHANGED: Reduced initial height */
+            height: 200px;
+            background-color: #000000;
+            color: #00ff00;
+            font-family: 'SF Mono', 'Courier New', 'Consolas', monospace;
+            padding: 10px 20px;
+            border-top: 2px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            resize: vertical;
+            overflow: auto;
+            min-height: 100px;
+        }
+
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            flex-shrink: 0;
+        }
+
+        .output-header h3 {
+            margin: 0;
+            color: #fff;
+            font-weight: normal;
+        }
+
+        #pseudocode-output {
+            white-space: pre;
+            flex-grow: 1;
+            overflow-y: auto;
+            font-size: 0.95em;
+        }
+        
+        /* --- Controls (Buttons, Toggle) --- */
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        button, .toggle-switch {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: background-color 0.2s;
+        }
+
+        #run-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        #run-btn:disabled {
+            background-color: #aaa;
+            cursor: not-allowed;
+        }
+        
+        #run-btn:hover:not(:disabled) {
+            background-color: #45a049;
+        }
+        
+        .toggle-switch {
+            background-color: var(--accent-color);
+            color: white;
+        }
+        .toggle-switch:hover {
+            background-color: #3a80d2;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <aside id="sidebar">
+            <h2>Code Blocks</h2>
+            <div class="block" draggable="true" data-type="sequence">
+                <span class="block-label">Action</span>
+            </div>
+            <div class="block" draggable="true" data-type="if">
+                <span class="block-label">If-Then</span>
+            </div>
+            <div class="block" draggable="true" data-type="if-else">
+                <span class="block-label">If-Then-Else</span>
+            </div>
+            <div class="block" draggable="true" data-type="for">
+                <span class="block-label">For Loop</span>
+            </div>
+            <div class="block" draggable="true" data-type="while">
+                <span class="block-label">While Loop</span>
+            </div>
+        </aside>
+
+        <main id="workspace-container">
+            <div id="workspace">
+                <p id="workspace-placeholder">Drag and drop blocks here to build your algorithm.</p>
+            </div>
+        </main>
+    </div>
+
+    <footer id="output-container">
+        <div class="output-header">
+            <h3>Pseudocode Output</h3>
+            <div class="controls">
+                <button id="lang-toggle" class="toggle-switch">Switch to Malay</button>
+                <button id="run-btn">▶ Run Simulation</button>
+            </div>
+        </div>
+        <code id="pseudocode-output"></code>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Element References ---
+            const sidebarBlocks = document.querySelectorAll('#sidebar .block');
+            const workspace = document.getElementById('workspace');
+            const pseudocodeOutput = document.getElementById('pseudocode-output');
+            const runBtn = document.getElementById('run-btn');
+            const langToggleBtn = document.getElementById('lang-toggle');
+            const workspacePlaceholder = document.getElementById('workspace-placeholder');
+
+            // --- State Management ---
+            let currentLanguage = 'en';
+            let blockCounter = 0;
+            let isSimulating = false;
+
+            // --- Translation Data ---
+            const translations = {
+                en: {
+                    start: 'START', end: 'END', action: 'ACTION',
+                    if: 'IF', then: 'THEN', else: 'ELSE', end_if: 'END IF',
+                    for: 'FOR', to: 'TO', step: 'STEP', do: 'DO', end_for: 'END FOR',
+                    while: 'WHILE', end_while: 'END WHILE'
+                },
+                ms: {
+                    start: 'MULA', end: 'TAMAT', action: 'TINDAKAN',
+                    if: 'JIKA', then: 'MAKA', else: 'SEBALIKNYA', end_if: 'TAMAT JIKA',
+                    for: 'UNTUK', to: 'HINGGA', step: 'LANGKAH', do: 'BUAT', end_for: 'TAMAT UNTUK',
+                    while: 'SELAGI', end_while: 'TAMAT SELAGI'
+                }
+            };
+
+            // --- Drag and Drop Logic ---
+            let draggedItem = null;
+            let dropIndicator = document.createElement('div');
+            dropIndicator.className = 'drop-indicator';
+
+            const handleDragStart = (e) => {
+                e.target.classList.add('dragging');
+                if (e.target.closest('#workspace')) {
+                    draggedItem = e.target;
+                } else {
+                    draggedItem = null;
+                }
+                e.dataTransfer.setData('text/plain', e.target.dataset.type);
+            };
+
+            const handleDragEnd = (e) => {
+                e.target.classList.remove('dragging');
+                if(dropIndicator.parentNode) {
+                    dropIndicator.parentNode.removeChild(dropIndicator);
+                }
+            };
+
+            sidebarBlocks.forEach(block => {
+                block.addEventListener('dragstart', handleDragStart);
+                block.addEventListener('dragend', handleDragEnd);
+            });
+
+            workspace.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                workspace.classList.add('drag-over');
+
+                const afterElement = getDragAfterElement(workspace, e.clientY);
+                if (afterElement == null) {
+                    workspace.appendChild(dropIndicator);
+                } else {
+                    workspace.insertBefore(dropIndicator, afterElement);
+                }
+            });
+
+            workspace.addEventListener('dragleave', () => {
+                workspace.classList.remove('drag-over');
+                if(dropIndicator.parentNode) {
+                    dropIndicator.parentNode.removeChild(dropIndicator);
+                }
+            });
+
+            workspace.addEventListener('drop', (e) => {
+                e.preventDefault();
+                workspace.classList.remove('drag-over');
+                if(dropIndicator.parentNode) {
+                    dropIndicator.parentNode.removeChild(dropIndicator);
+                }
+
+                if (draggedItem) { // Reordering existing block
+                    const afterElement = getDragAfterElement(workspace, e.clientY);
+                    if (afterElement == null) {
+                        workspace.appendChild(draggedItem);
+                    } else {
+                        workspace.insertBefore(draggedItem, afterElement);
+                    }
+                    draggedItem = null;
+                } else { // Adding a new block from sidebar
+                    const blockType = e.dataTransfer.getData('text/plain');
+                    const newBlock = createBlock(blockType);
+                    
+                    const afterElement = getDragAfterElement(workspace, e.clientY);
+                     if (afterElement == null) {
+                        workspace.appendChild(newBlock);
+                    } else {
+                        workspace.insertBefore(newBlock, afterElement);
+                    }
+                }
+                updateWorkspace();
+            });
+            
+            function getDragAfterElement(container, y) {
+                const draggableElements = [...container.querySelectorAll('.workspace-block:not(.dragging)')];
+
+                return draggableElements.reduce((closest, child) => {
+                    const box = child.getBoundingClientRect();
+                    const offset = y - box.top - box.height / 2;
+                    if (offset < 0 && offset > closest.offset) {
+                        return { offset: offset, element: child };
+                    } else {
+                        return closest;
+                    }
+                }, { offset: Number.NEGATIVE_INFINITY }).element;
+            }
+
+            // --- Block Creation ---
+            const createBlock = (type) => {
+                const blockId = `block-${blockCounter++}`;
+                const blockWrapper = document.createElement('div');
+                blockWrapper.id = blockId;
+                blockWrapper.className = 'block workspace-block';
+                blockWrapper.dataset.type = type;
+                blockWrapper.draggable = true;
+
+                let contentHTML = '';
+                // --- CHANGED: Added editable fields for Then/Else/Do ---
+                switch (type) {
+                    case 'sequence':
+                        contentHTML = `<span class="block-label">Action</span><div class="block-content"><input type="text" placeholder="e.g., calculate total"></div>`;
+                        break;
+                    case 'if':
+                        contentHTML = `
+                            <span class="block-label">If</span>
+                            <div class="block-content"><input type="text" placeholder="condition"></div>
+                            <span class="block-label">Then</span>
+                            <div class="block-content"><input type="text" placeholder="action to perform"></div>`;
+                        break;
+                    case 'if-else':
+                        contentHTML = `
+                            <span class="block-label">If</span>
+                            <div class="block-content"><input type="text" placeholder="condition"></div>
+                            <span class="block-label">Then</span>
+                            <div class="block-content"><input type="text" placeholder="action for 'then'"></div>
+                            <span class="block-label">Else</span>
+                            <div class="block-content"><input type="text" placeholder="action for 'else'"></div>`;
+                        break;
+                    case 'for':
+                        contentHTML = `
+                            <span class="block-label">For</span>
+                            <div class="block-content"><input type="text" placeholder="e.g., i from 1 to 10"></div>
+                            <span class="block-label">Do</span>
+                            <div class="block-content"><input type="text" placeholder="action inside loop"></div>`;
+                        break;
+                    case 'while':
+                        contentHTML = `
+                            <span class="block-label">While</span>
+                            <div class="block-content"><input type="text" placeholder="condition"></div>
+                            <span class="block-label">Do</span>
+                            <div class="block-content"><input type="text" placeholder="action inside loop"></div>`;
+                        break;
+                }
+                
+                blockWrapper.innerHTML = `
+                    ${contentHTML}
+                    <button class="delete-btn" title="Delete block">&times;</button>
+                `;
+                
+                blockWrapper.addEventListener('dragstart', handleDragStart);
+                blockWrapper.addEventListener('dragend', handleDragEnd);
+                blockWrapper.querySelector('.delete-btn').addEventListener('click', () => {
+                    blockWrapper.remove();
+                    updateWorkspace();
+                });
+                blockWrapper.querySelectorAll('input').forEach(input => {
+                    input.addEventListener('input', updatePseudocode);
+                });
+
+                return blockWrapper;
+            };
+
+            // --- Pseudocode Generation ---
+            const updatePseudocode = () => {
+                const blocks = workspace.querySelectorAll('.workspace-block');
+                if (blocks.length === 0) {
+                    pseudocodeOutput.textContent = '';
+                    return;
+                }
+
+                const lang = translations[currentLanguage];
+                let code = `${lang.start}\n`;
+                let indentLevel = 1;
+                const indent = () => '\t'.repeat(indentLevel);
+
+                // --- CHANGED: Updated pseudocode generation for new editable fields ---
+                blocks.forEach(block => {
+                    const type = block.dataset.type;
+                    const inputs = block.querySelectorAll('input');
+                    
+                    switch (type) {
+                        case 'sequence':
+                            const action = inputs[0].value.trim() || '[action]';
+                            code += `${indent()}${lang.action}: ${action}\n`;
+                            break;
+                        case 'if':
+                            const ifCondition = inputs[0].value.trim() || '[condition]';
+                            const thenAction = inputs[1].value.trim() || '[action]';
+                            code += `${indent()}${lang.if} ${ifCondition} ${lang.then}\n`;
+                            indentLevel++;
+                            code += `${indent()}${lang.action}: ${thenAction}\n`;
+                            indentLevel--;
+                            code += `${indent()}${lang.end_if}\n`;
+                            break;
+                        case 'if-else':
+                            const ifElseCondition = inputs[0].value.trim() || '[condition]';
+                            const thenActionIfElse = inputs[1].value.trim() || '[action]';
+                            const elseAction = inputs[2].value.trim() || '[action]';
+                            code += `${indent()}${lang.if} ${ifElseCondition} ${lang.then}\n`;
+                            indentLevel++;
+                            code += `${indent()}${lang.action}: ${thenActionIfElse}\n`;
+                            indentLevel--;
+                            code += `${indent()}${lang.else}\n`;
+                            indentLevel++;
+                            code += `${indent()}${lang.action}: ${elseAction}\n`;
+                            indentLevel--;
+                            code += `${indent()}${lang.end_if}\n`;
+                            break;
+                        case 'for':
+                             const loopVar = inputs[0].value.trim() || '[loop_details]';
+                             const forAction = inputs[1].value.trim() || '[action]';
+                             code += `${indent()}${lang.for} ${loopVar} ${lang.do}\n`;
+                             indentLevel++;
+                             code += `${indent()}${lang.action}: ${forAction}\n`;
+                             indentLevel--;
+                             code += `${indent()}${lang.end_for}\n`;
+                            break;
+                        case 'while':
+                            const whileCondition = inputs[0].value.trim() || '[condition]';
+                            const whileAction = inputs[1].value.trim() || '[action]';
+                            code += `${indent()}${lang.while} ${whileCondition} ${lang.do}\n`;
+                            indentLevel++;
+                            code += `${indent()}${lang.action}: ${whileAction}\n`;
+                            indentLevel--;
+                            code += `${indent()}${lang.end_while}\n`;
+                            break;
+                    }
+                });
+
+                code += `${lang.end}`;
+                pseudocodeOutput.textContent = code;
+            };
+
+            const updateWorkspace = () => {
+                if (workspace.children.length > 1 || (workspace.children.length === 1 && !workspace.children[0].matches('#workspace-placeholder'))) {
+                    workspacePlaceholder.style.display = 'none';
+                } else {
+                    workspacePlaceholder.style.display = 'block';
+                }
+                updatePseudocode();
+            }
+
+            // --- Simulation Logic ---
+            const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+            const runSimulation = async () => {
+                if (isSimulating) return;
+                isSimulating = true;
+                runBtn.disabled = true;
+
+                const blocks = workspace.querySelectorAll('.workspace-block');
+                for (const block of blocks) {
+                    block.classList.add('highlight');
+                    await sleep(800);
+                    block.classList.remove('highlight');
+                }
+
+                isSimulating = false;
+                runBtn.disabled = false;
+            };
+
+            runBtn.addEventListener('click', runSimulation);
+
+            // --- Language Toggle Logic ---
+            langToggleBtn.addEventListener('click', () => {
+                currentLanguage = currentLanguage === 'en' ? 'ms' : 'en';
+                langToggleBtn.textContent = currentLanguage === 'en' ? 'Switch to Malay' : 'Switch to English';
+                updatePseudocode();
+            });
+            
+            // --- Initial Setup ---
+            updateWorkspace();
+        });
+    </script>
+</body>
+</html>
